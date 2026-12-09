@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found · BloodConnect</title>
+  <style>body{font-family:system-ui,sans-serif;color:#1c1917;max-width:28rem;margin:4rem auto;padding:0 1rem}h1{color:#c81e1e}a{color:#c81e1e}</style>
+</head>
+<body>
+  <h1>BloodConnect</h1>
+  <p>That page does not exist.</p>
+  <p><a id="home" href="./">Go to the home page</a></p>
+  <script>
+    // On https://USER.github.io/REPO/... the site root is /REPO/.
+    var repo = location.pathname.split("/")[1];
+    document.getElementById("home").href = /\.github\.io$/.test(location.hostname) && repo ? "/" + repo + "/" : "/";
+  </script>
+</body>
+</html>

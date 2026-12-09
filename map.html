@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c81e1e">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Donor map · BloodConnect</title>
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/map.css">
+</head>
+<body>
+  <header id="site-header" class="site-header"><nav class="navbar"><a href="index.html" class="brand">BloodConnect</a></nav></header>
+  <noscript><p class="banner">BloodConnect needs JavaScript to work. Please turn it on.</p></noscript>
+  <main id="content" class="container w-5xl" hidden>
+    <h1 class="title">Donor map</h1>
+    <p class="sub mt-2">Positions are approximate (about 1 km). Only donors who chose to appear on the map are shown here.</p>
+    <div class="map-layout mt-4">
+      <div class="map-controls">
+        <form id="form" class="card stack">
+          <div><label class="label" for="mbg">Blood group</label><select id="mbg" class="input"></select></div>
+          <div id="location" class="stack"></div>
+          <fieldset class="layers"><legend class="label">Show</legend>
+            <label class="check"><input id="show-donors" type="checkbox" checked> <span class="key key-donor"></span> Donors</label>
+            <label class="check"><input id="show-requests" type="checkbox" checked> <span class="key key-request"></span> Blood requests</label>
+          </fieldset>
+          <button id="apply" class="btn btn-primary block" type="submit">Show on map</button>
+        </form>
+        <section class="card stack-sm mt-4">
+          <h2 class="strong">Donors near me</h2>
+          <p class="sub">Optional. Your browser will ask for permission. Your position is rounded to about 1 km, used only for this search, and not saved.</p>
+          <div><label class="label" for="radius">Distance</label><select id="radius" class="input"></select></div>
+          <button type="button" id="near" class="btn btn-outline block">Use my location</button>
+          <button type="button" id="near-off" class="link-muted" hidden>Stop using my location</button>
+        </section>
+      </div>
+      <div class="map-main">
+        <p id="error" hidden></p>
+        <div id="map" class="map" aria-label="Map of donors and blood requests"></div>
+        <p id="summary" class="sub mt-3" role="status"></p>
+        <div id="results" class="stack mt-3"></div>
+      </div>
+    </div>
+    <div class="mt-8"><p class="disclaimer">BloodConnect is not a blood bank. Blood is collected and given only at licensed hospitals and blood banks.
+      Doctors must confirm blood compatibility and whether a donor is eligible.</p></div>
+  </main>
+  <footer id="site-footer" class="site-footer"></footer>
+  <script src="js/boot-check.js"></script>
+  <script src="assets/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/pages/map.js"></script>
+</body>
+</html>

@@ -1,0 +1,419 @@
+rules_version = '2';
+
+// BloodConnect has NO server code. These rules are the only trusted layer, so every
+// check that Cloud Functions used to make is enforced here. The browser code is
+// treated as hostile: anyone can call Firestore directly with their own login.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isOwner(uid) { return signedIn() && me() == uid; }
+    // Admin = a server-set custom claim, or a document in /admins that can only be
+    // created in the Firebase console (no client can write that collection).
+    function isAdmin() {
+      return signedIn() && (request.auth.token.get('admin', false) == true
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    // Disabled by an admin.
+    function isBlocked() { return exists(/databases/$(database)/documents/blocked/$(request.auth.uid)); }
+    function active() { return signedIn() && !isBlocked(); }
+    function verified() { return request.auth.token.get('email_verified', false) == true; }
+
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function bloodGroup(v) { return v in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']; }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Map positions must already be rounded to 2 decimals (about 1 km).
+    function coarse(v, limit) {
+      return v is number && v >= -limit && v <= limit
+        && math.abs(v * 100 - math.round(v * 100)) < 0.000001;
+    }
+
+    // Dates are 'YYYY-MM-DD' strings judged in India Standard Time.
+    function dateOf(s) { return timestamp.date(int(s[0:4]), int(s[5:7]), int(s[8:10])); }
+    function todayIST() { return (request.time + duration.value(330, 'm')).date(); }
+    function validDate(s) {
+      return s is string && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && dateOf(s) >= todayIST()
+        && dateOf(s) <= todayIST() + duration.value(60, 'd');
+    }
+
+    // True once the signed-in user has started deleting their account (irreversible).
+    function deletingMyAccount() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('deleted', false) == true;
+    }
+    function myFirstName() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.fullName.split(' ')[0];
+    }
+
+    // The same batch must have counted this action against the caller's rate limit.
+    function counted(kind, ref) {
+      return getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid + '_' + kind)).data.lastAt == request.time
+        && getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid + '_' + kind)).data.lastRef == ref;
+    }
+
+    // ---------- users ----------
+    function userShape(d) {
+      return d.keys().hasOnly(['fullName', 'email', 'role', 'emailVerified', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['fullName', 'email', 'role', 'emailVerified', 'createdAt', 'updatedAt'])
+        && str(d.fullName, 2, 60) && d.fullName.matches('^[^ ].*[^ ]$')
+        && d.email == request.auth.token.get('email', null)
+        && d.emailVerified == verified()
+        && d.updatedAt == request.time;
+    }
+    // What is left of a deleted account: no personal data at all.
+    function tombstone(d) {
+      return d.keys().hasOnly(['deleted', 'deletedAt']) && d.deleted == true && d.deletedAt == request.time;
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isOwner(uid) && !isBlocked() && userShape(request.resource.data)
+        && request.resource.data.role == 'user'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid) && !isBlocked()
+        && resource.data.get('deleted', false) == false
+        && userShape(request.resource.data)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt;
+      // Account deletion (allowed even for disabled users).
+      allow create, update: if isOwner(uid) && tombstone(request.resource.data);
+      allow delete: if false;
+
+      // Phone numbers. Readable by the owner, and by the other person in an
+      // ACCEPTED contact request for 14 days. Nobody else, admins included.
+      match /private/{docId} {
+        function accepted(requesterId, donorId) {
+          return exists(/databases/$(database)/documents/contactRequests/$(requesterId + '_' + donorId))
+            && get(/databases/$(database)/documents/contactRequests/$(requesterId + '_' + donorId)).data.status == 'accepted'
+            && request.time < get(/databases/$(database)/documents/contactRequests/$(requesterId + '_' + donorId)).data.respondedAt
+                              + duration.value(14, 'd');
+        }
+        allow get: if docId == 'contact' && signedIn()
+          && (me() == uid || (!isBlocked() && (accepted(me(), uid) || accepted(uid, me()))));
+        allow create, update: if docId == 'contact' && isOwner(uid) && !isBlocked() && !deletingMyAccount()
+          && request.resource.data.keys().hasOnly(['phone', 'updatedAt'])
+          && request.resource.data.phone is string
+          && request.resource.data.phone.matches('^[6-9][0-9]{9}$')
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ---------- donorProfiles (searchable, contains NO phone number) ----------
+    function donorShape(d) {
+      return d.keys().hasOnly(['uid', 'displayName', 'bloodGroup', 'state', 'district', 'city',
+                               'locality', 'available', 'acceptingRequests', 'consent',
+                               'suspended', 'updatedAt', 'mapVisible', 'lat', 'lng'])
+        && d.keys().hasAll(['uid', 'displayName', 'bloodGroup', 'state', 'district', 'city',
+                            'available', 'acceptingRequests', 'consent', 'suspended', 'updatedAt'])
+        && str(d.displayName, 2, 40)
+        && bloodGroup(d.bloodGroup)
+        && str(d.state, 2, 40)
+        && str(d.district, 2, 40)
+        && str(d.city, 2, 60)
+        && d.get('locality', '') is string && d.get('locality', '').size() <= 60
+        && d.available is bool
+        && d.acceptingRequests is bool
+        && d.consent is bool
+        && d.suspended is bool
+        && d.updatedAt == request.time
+        && d.get('mapVisible', false) is bool
+        // Coordinates exist only with map consent, and only coarse ones.
+        && (d.get('mapVisible', false) == true
+              ? (coarse(d.lat, 90) && coarse(d.lng, 180))
+              : (!('lat' in d) && !('lng' in d)));
+    }
+    function publiclyListed(d) { return d.consent == true && d.suspended == false; }
+
+    match /donorProfiles/{uid} {
+      allow get: if signedIn() && (me() == uid || isAdmin() || (!isBlocked() && publiclyListed(resource.data)));
+      // Searches must filter consent/suspended and use limit() of 50 or less.
+      allow list: if isAdmin()
+        || (active() && request.query.limit <= 50 && publiclyListed(resource.data));
+
+      allow create: if isOwner(uid) && !isBlocked()
+        && get(/databases/$(database)/documents/users/$(uid)).data.get('deleted', false) == false
+        && donorShape(request.resource.data)
+        && request.resource.data.uid == uid
+        && request.resource.data.suspended == false
+        && request.resource.data.consent == true;
+
+      allow update: if isOwner(uid) && !isBlocked()
+        && donorShape(request.resource.data)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.suspended == resource.data.suspended
+        && !deletingMyAccount();
+      // Only admins hide or restore a listing.
+      allow update: if isAdmin() && onlyChanges(['suspended']) && request.resource.data.suspended is bool;
+
+      // Only as part of account deletion, so a hidden donor cannot delete and re-create.
+      allow delete: if isOwner(uid) && deletingMyAccount();
+    }
+
+    // ---------- contactRequests ----------
+    // Document id is requesterId_donorId: one request per pair, no duplicates.
+    function newContactRequest(id) {
+      return active() && verified()
+        && request.resource.data.keys().hasOnly(['donorId', 'requesterId', 'donorName', 'requesterName',
+                                                  'status', 'createdAt', 'respondedAt'])
+        && request.resource.data.keys().hasAll(['donorId', 'requesterId', 'donorName', 'requesterName',
+                                                 'status', 'createdAt', 'respondedAt'])
+        && request.resource.data.requesterId == me()
+        && request.resource.data.donorId != me()
+        && id == me() + '_' + request.resource.data.donorId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.respondedAt == null
+        && acceptingDonor(request.resource.data.donorId)
+        && request.resource.data.donorName ==
+             get(/databases/$(database)/documents/donorProfiles/$(request.resource.data.donorId)).data.displayName
+        && request.resource.data.requesterName == myFirstName()
+        && counted('contact', request.resource.data.donorId);
+    }
+    function acceptingDonor(donorId) {
+      return get(/databases/$(database)/documents/donorProfiles/$(donorId)).data.consent == true
+        && get(/databases/$(database)/documents/donorProfiles/$(donorId)).data.suspended == false
+        && get(/databases/$(database)/documents/donorProfiles/$(donorId)).data.available == true
+        && get(/databases/$(database)/documents/donorProfiles/$(donorId)).data.acceptingRequests == true;
+    }
+
+    match /contactRequests/{id} {
+      allow get: if signedIn() && (
+        (resource == null && id.split('_')[0] == me())
+        || (resource != null && (resource.data.donorId == me() || resource.data.requesterId == me()))
+        || isAdmin());
+      allow list: if isAdmin() || (signedIn() && request.query.limit <= 50
+          && (resource.data.donorId == me() || resource.data.requesterId == me()));
+
+      allow create: if newContactRequest(id);
+      // Ask again: 7 days after a decline, or after a 14-day approval has run out.
+      allow update: if ((resource.data.status == 'rejected'
+                          && request.time > resource.data.createdAt + duration.value(7, 'd'))
+                        || (resource.data.status == 'accepted'
+                          && request.time > resource.data.respondedAt + duration.value(14, 'd')))
+                      && newContactRequest(id);
+      // The donor answers a pending request, once.
+      allow update: if active()
+        && resource.data.donorId == me()
+        && resource.data.status == 'pending'
+        && !deletingMyAccount()
+        && onlyChanges(['status', 'respondedAt'])
+        && request.resource.data.status in ['accepted', 'rejected']
+        && request.resource.data.respondedAt == request.time;
+
+      allow delete: if signedIn()
+        && (resource.data.donorId == me() || resource.data.requesterId == me())
+        && deletingMyAccount();
+    }
+
+    // ---------- bloodRequests (no phone numbers; contact goes through approval) ----------
+    function urgency(v) { return v in ['normal', 'urgent', 'critical']; }
+
+    match /bloodRequests/{id} {
+      allow get: if signedIn() && (resource.data.requesterId == me()
+        || (resource.data.status == 'active' && !isBlocked()) || isAdmin());
+      allow list: if isAdmin() || (signedIn() && request.query.limit <= 50
+          && (resource.data.requesterId == me() || (resource.data.status == 'active' && !isBlocked())));
+
+      allow create: if active() && verified()
+        && request.resource.data.keys().hasOnly(['requesterId', 'requesterName', 'bloodGroup', 'hospitalName',
+             'state', 'district', 'city', 'requiredDate', 'urgency', 'note', 'status', 'createdAt', 'updatedAt',
+             'alertTo', 'lat', 'lng'])
+        && request.resource.data.keys().hasAll(['requesterId', 'requesterName', 'bloodGroup', 'hospitalName',
+             'state', 'district', 'city', 'requiredDate', 'urgency', 'note', 'status', 'createdAt', 'updatedAt', 'alertTo'])
+        && request.resource.data.alertTo is list && request.resource.data.alertTo.size() <= 20
+        && request.resource.data.requesterId == me()
+        && request.resource.data.requesterName == myFirstName()
+        && bloodGroup(request.resource.data.bloodGroup)
+        && str(request.resource.data.hospitalName, 3, 80)
+        && str(request.resource.data.state, 2, 40)
+        && str(request.resource.data.district, 2, 40)
+        && str(request.resource.data.city, 2, 60)
+        && validDate(request.resource.data.requiredDate)
+        && urgency(request.resource.data.urgency)
+        && str(request.resource.data.note, 0, 300)
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (('lat' in request.resource.data) || ('lng' in request.resource.data)
+              ? (coarse(request.resource.data.lat, 90) && coarse(request.resource.data.lng, 180))
+              : true)
+        && counted('breq', id);
+
+      // Owner edits an active request.
+      allow update: if active()
+        && resource.data.requesterId == me()
+        && resource.data.status == 'active'
+        && onlyChanges(['status', 'urgency', 'requiredDate', 'note', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && urgency(request.resource.data.urgency)
+        && str(request.resource.data.note, 0, 300)
+        && (request.resource.data.requiredDate == resource.data.requiredDate
+            || validDate(request.resource.data.requiredDate))
+        && (request.resource.data.status in ['active', 'fulfilled', 'cancelled']
+            || (request.resource.data.status == 'expired' && dateOf(resource.data.requiredDate) < todayIST()));
+      // Admin closes a request, or marks a past one expired.
+      allow update: if isAdmin()
+        && resource.data.status == 'active'
+        && onlyChanges(['status', 'moderated', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && ((request.resource.data.status == 'cancelled' && request.resource.data.moderated == true)
+            || (request.resource.data.status == 'expired' && dateOf(resource.data.requiredDate) < todayIST()));
+
+      allow delete: if signedIn() && resource.data.requesterId == me() && deletingMyAccount();
+    }
+
+    // ---------- notifications ----------
+    // A client may create one ONLY with fixed wording and ONLY for a real event that
+    // it is part of. Free-text or unsolicited notifications are impossible.
+    function note(type, message, link) {
+      return request.resource.data.type == type
+        && request.resource.data.message == message
+        && request.resource.data.link == link;
+    }
+    function contactSent(id) {
+      return note('contact_request', 'You have a new contact request.', '/contact-requests')
+        && id == 'new_' + me() + '_' + request.resource.data.recipientId
+        && getAfter(/databases/$(database)/documents/contactRequests/$(request.auth.uid + '_' + request.resource.data.recipientId)).data.createdAt == request.time;
+    }
+    function contactAnswered(id, type, status, message) {
+      return note(type, message, '/contact-requests')
+        && id == 'reply_' + request.resource.data.recipientId + '_' + me()
+        && getAfter(/databases/$(database)/documents/contactRequests/$(request.resource.data.recipientId + '_' + request.auth.uid)).data.respondedAt == request.time
+        && getAfter(/databases/$(database)/documents/contactRequests/$(request.resource.data.recipientId + '_' + request.auth.uid)).data.status == status;
+    }
+    function donorMatches(br, donor) {
+      return br.requesterId == me() && request.resource.data.recipientId in br.alertTo && br.status == 'active'
+        && request.time < br.createdAt + duration.value(10, 'm')
+        && donor.consent == true && donor.suspended == false
+        && donor.available == true && donor.acceptingRequests == true
+        && donor.bloodGroup == br.bloodGroup && donor.state == br.state && donor.district == br.district;
+    }
+    // Id br_<requestId>_<donorId> means each donor is alerted at most once per request.
+    function bloodAlert(id) {
+      return note('blood_request', 'A new blood request near you matches your blood group.', '/find?tab=requests')
+        && request.resource.data.recipientId != me()
+        && id == 'br_' + id.split('_')[1] + '_' + request.resource.data.recipientId
+        && donorMatches(get(/databases/$(database)/documents/bloodRequests/$(id.split('_')[1])).data,
+                   get(/databases/$(database)/documents/donorProfiles/$(request.resource.data.recipientId)).data);
+    }
+    function notificationShape() {
+      return request.resource.data.keys().hasOnly(['recipientId', 'type', 'message', 'link', 'read', 'createdAt'])
+        && request.resource.data.keys().hasAll(['recipientId', 'type', 'message', 'link', 'read', 'createdAt'])
+        && request.resource.data.recipientId is string
+        && request.resource.data.read == false
+        && request.resource.data.createdAt == request.time;
+    }
+    function contactEvent(id) {
+      return contactSent(id)
+        || contactAnswered(id, 'request_accepted', 'accepted', 'A donor accepted your contact request.')
+        || contactAnswered(id, 'request_rejected', 'rejected', 'A donor could not accept your contact request.');
+    }
+
+    match /notifications/{id} {
+      allow get: if signedIn() && resource.data.recipientId == me();
+      allow list: if signedIn() && request.query.limit <= 50 && resource.data.recipientId == me();
+
+      allow create: if active() && notificationShape()
+        && (contactEvent(id)
+            || bloodAlert(id)
+            || (note('request_moderated', 'One of your blood requests was closed by a moderator.', '/requests') && isAdmin()));
+      // A later contact event between the same two people replaces the earlier alert.
+      allow update: if active() && notificationShape() && contactEvent(id);
+      // The recipient may only flip "read".
+      allow update: if signedIn() && resource.data.recipientId == me()
+        && onlyChanges(['read']) && request.resource.data.read is bool;
+      // Only while deleting an account, so alerts cannot be removed and re-sent.
+      allow delete: if signedIn() && resource.data.recipientId == me() && deletingMyAccount();
+    }
+
+    // ---------- reports ----------
+    // Id reporterId_reportedUserId: one report per reporter and person.
+    match /reports/{id} {
+      allow get: if signedIn() && (id.split('_')[0] == me() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if active()
+        && request.resource.data.keys().hasOnly(['reporterId', 'reportedUserId', 'reason', 'details', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['reporterId', 'reportedUserId', 'reason', 'details', 'status', 'createdAt'])
+        && request.resource.data.reporterId == me()
+        && request.resource.data.reportedUserId != me()
+        && id == me() + '_' + request.resource.data.reportedUserId
+        && request.resource.data.reason in ['fake', 'abusive', 'spam', 'asked_money', 'other']
+        && str(request.resource.data.details, 0, 300)
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && counted('report', request.resource.data.reportedUserId);
+      allow update: if isAdmin()
+        && onlyChanges(['status', 'resolvedBy', 'resolvedAt'])
+        && request.resource.data.status in ['resolved', 'dismissed']
+        && request.resource.data.resolvedBy == me()
+        && request.resource.data.resolvedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- rate limits ----------
+    // Contact requests: 3 per hour, 10 per day. Blood requests and reports: 5 per day.
+    // Users can only count upwards; a window resets only after the server clock passes it.
+    function hourMax(kind) { return kind == 'contact' ? 3 : 5; }
+    function dayMax(kind) { return kind == 'contact' ? 10 : 5; }
+    function windowOk(start, count, length, max) {
+      return (request.time <= resource.data[start] + length
+              && request.resource.data[start] == resource.data[start]
+              && request.resource.data[count] == resource.data[count] + 1
+              && request.resource.data[count] <= max)
+        || (request.time > resource.data[start] + length
+              && request.resource.data[start] == request.time
+              && request.resource.data[count] == 1);
+    }
+    function limiterShape(id) {
+      return signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'kind', 'hourStart', 'hourCount', 'dayStart', 'dayCount', 'lastAt', 'lastRef'])
+        && request.resource.data.keys().hasAll(['uid', 'kind', 'hourStart', 'hourCount', 'dayStart', 'dayCount', 'lastAt', 'lastRef'])
+        && request.resource.data.uid == me()
+        && request.resource.data.kind in ['contact', 'breq', 'report']
+        && id == me() + '_' + request.resource.data.kind
+        && request.resource.data.lastRef is string
+        && request.resource.data.lastAt == request.time;
+    }
+
+    match /rateLimits/{id} {
+      allow get: if signedIn() && (id.split('_')[0] == me() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if limiterShape(id)
+        && request.resource.data.hourStart == request.time && request.resource.data.hourCount == 1
+        && request.resource.data.dayStart == request.time && request.resource.data.dayCount == 1;
+      allow update: if limiterShape(id)
+        && windowOk('hourStart', 'hourCount', duration.value(1, 'h'), hourMax(request.resource.data.kind))
+        && windowOk('dayStart', 'dayCount', duration.value(24, 'h'), dayMax(request.resource.data.kind));
+      allow delete: if false;
+    }
+
+    // ---------- admin control ----------
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;   // Firebase console only
+    }
+    match /blocked/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && uid != me()
+        && !exists(/databases/$(database)/documents/admins/$(uid))
+        && request.resource.data.keys().hasOnly(['blockedBy', 'createdAt'])
+        && request.resource.data.blockedBy == me()
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

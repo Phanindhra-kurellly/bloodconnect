@@ -1,0 +1,23 @@
+.map { width: 100%; height: 60vh; height: min(60dvh, 34rem); min-height: 18rem; border: 1px solid var(--stone-200); border-radius: 1rem; z-index: 0; }
+.map-small { height: 16rem; min-height: 16rem; }
+.map-failed { display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; background: var(--stone-100); color: var(--stone-600); }
+.leaflet-container { font-family: inherit; }
+.pin-wrap { background: none; border: 0; }
+.pin { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .4); font-size: .8rem; font-weight: 800; }
+.pin-donor { border-radius: 50%; background: var(--blood-600); color: #fff; }
+.pin-request { border-radius: .375rem; background: #fbbf24; color: var(--ink); }
+.pin-you { width: 20px; height: 20px; margin: 9px; border-radius: 50%; background: #1d4ed8; }
+.key { display: inline-block; width: .875rem; height: .875rem; flex-shrink: 0; }
+.key-donor { border-radius: 50%; background: var(--blood-600); }
+.key-request { border-radius: .2rem; background: #fbbf24; }
+.layers .check { min-height: 44px; }
+.popup { font-size: .875rem; }
+.popup-row p { margin: 0 !important; }
+.popup-row + .popup-row { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--stone-200); }
+.popup-row .btn { margin-top: .5rem; }
+.popup .btn-primary { color: #fff; }
+.request-card { border-left: 4px solid #fbbf24; }
+.map-layout { display: flex; flex-direction: column; gap: 1.5rem; }
+@media (min-width: 900px) {
+  .map-layout { display: grid; grid-template-columns: 18rem minmax(0, 1fr); align-items: start; }
+}
