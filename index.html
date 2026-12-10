@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#c81e1e">
+  <meta name="theme-color" content="#a9082d">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>BloodConnect — find willing blood donors, free</title>
+  <title>BloodConnect — your donor community</title>
   <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,26 +13,56 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/responsive.css">
 </head>
-<body>
+<body class="dashboard-page">
   <header id="site-header" class="site-header"><nav class="navbar"><a href="index.html" class="brand">BloodConnect</a></nav></header>
   <noscript><p class="banner">BloodConnect needs JavaScript to work. Please turn it on.</p></noscript>
-  <main id="content" class="container w-5xl hero">
-    <h1 class="hero-title">Need blood? Reach willing donors near you, directly and free.</h1>
-    <p class="hero-text">BloodConnect links people who need blood with donors who chose to help. No middlemen, no fees.
-      Donors approve every request before anyone sees their phone number.</p>
-    <div id="hero-actions" class="hero-actions">
-      <a href="register.html" class="btn btn-primary">Create a free account</a>
-      <a href="login.html" class="btn btn-outline">Log in</a>
-    </div>
-    <ol class="steps">
-      <li class="card"><b>1. Search</b><p class="sub mt-1">Pick the blood group and your district.</p></li>
-      <li class="card"><b>2. Ask</b><p class="sub mt-1">Send a contact request. The donor decides.</p></li>
-      <li class="card"><b>3. Connect</b><p class="sub mt-1">If they accept, you both see each other's number. Then go to a licensed hospital.</p></li>
-    </ol>
-    <div class="hero-note"><p class="disclaimer">BloodConnect is not a blood bank. Blood is collected and given only at licensed hospitals and blood banks.
-      Doctors must confirm blood compatibility and whether a donor is eligible.</p></div>
+  <main id="content" class="dashboard container">
+    <section class="dash-welcome" aria-labelledby="welcome-title">
+      <div class="dash-brand"><span class="drop-icon" aria-hidden="true">♥</span> BloodConnect</div>
+      <p class="welcome-label">Welcome back,</p>
+      <h1 id="welcome-title" class="welcome-name">there</h1>
+      <p class="welcome-subtitle">Your one donation can save lives.</p>
+      <div class="account-status"><span>Account status</span><strong id="account-status">Ready to connect</strong></div>
+    </section>
+
+    <section class="dash-content" aria-label="Dashboard actions">
+      <a class="find-feature" href="find-donors.html">
+        <span class="action-icon" aria-hidden="true">⌕</span>
+        <span class="action-copy"><strong>FIND BLOOD NEAR ME</strong><small>Search available donors by blood group and location</small></span>
+        <span class="action-arrow" aria-hidden="true">›</span>
+      </a>
+
+      <div class="quick-actions">
+        <a class="quick-card" href="donor-registration.html"><span class="quick-icon" aria-hidden="true">♡</span><strong>REGISTER AS DONOR</strong></a>
+        <a class="quick-card" href="request-blood.html"><span class="quick-icon" aria-hidden="true">＋</span><strong>REQUEST BLOOD</strong></a>
+      </div>
+
+      <div class="section-heading"><h2>Emergency requests</h2><a href="find-donors.html?tab=requests">View all</a></div>
+      <a class="emergency-card" href="find-donors.html?tab=requests">
+        <span class="emergency-icon" aria-hidden="true">!</span>
+        <span class="emergency-copy"><strong>Help someone in need</strong><small>See open blood requests in your area and respond if you are eligible.</small></span>
+        <span class="action-arrow" aria-hidden="true">›</span>
+      </a>
+
+      <div class="section-heading"><h2>Your activity</h2></div>
+      <div class="activity-grid">
+        <a class="activity-card" href="blood-requests.html"><span class="activity-icon">▤</span><strong>My requests</strong><small>Track your blood requests</small></a>
+        <a class="activity-card" href="contact-requests.html"><span class="activity-icon">♡</span><strong>Contact requests</strong><small>Manage donor connections</small></a>
+        <a class="activity-card" href="notifications.html"><span class="activity-icon">♧</span><strong>Alerts</strong><small>View recent updates</small></a>
+        <a class="activity-card" href="profile.html"><span class="activity-icon">◎</span><strong>My profile</strong><small>Update your details</small></a>
+      </div>
+
+      <p class="disclaimer dash-disclaimer">BloodConnect is not a blood bank. Blood is collected and given only at licensed hospitals and blood banks. Doctors must confirm blood compatibility and donor eligibility.</p>
+    </section>
   </main>
   <footer id="site-footer" class="site-footer"></footer>
+  <nav class="mobile-tabs" aria-label="Main navigation">
+    <a class="active" href="index.html"><span>⌂</span><small>Home</small></a>
+    <a href="find-donors.html"><span>⌕</span><small>Find</small></a>
+    <a href="request-blood.html"><span>＋</span><small>Requests</small></a>
+    <a href="notifications.html"><span>♧</span><small>Alerts</small></a>
+    <a href="profile.html"><span>◎</span><small>Profile</small></a>
+  </nav>
   <script src="js/boot-check.js"></script>
   <script type="module" src="js/pages/home.js"></script>
 </body>
