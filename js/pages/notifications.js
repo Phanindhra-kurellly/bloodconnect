@@ -22,7 +22,16 @@ watchNotifications(user.uid, (next) => {
         h("p", { class: n.read ? "" : "strong" }, n.message),
         h("p", { class: "hint" }, fmtDate(n.createdAt))))
     : emptyState("Nothing new", "Contact requests and updates will show up here."));
-}, () => { showAlert(message, "Could not load notifications."); mount(list); });
+}, (error) => {
+  console.error("BloodConnect notification loading error:", error);
+
+  showAlert(
+    message,
+    `Could not load notifications: ${error.code || error.message}`
+  );
+
+  mount(list);
+});
 
 markAll.addEventListener("click", () => rows.filter((n) => !n.read).forEach(markRead));
 $("#enable").addEventListener("click", async () => {
