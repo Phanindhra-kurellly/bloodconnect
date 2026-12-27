@@ -82,9 +82,31 @@ export async function sendContactRequest(donor) {
   });
 }
 
-export const watchContactRequests = (field, uid, onRows, onError) => onSnapshot(
-  query(collection(db, "contactRequests"), where(field, "==", uid), orderBy("createdAt", "desc"), limit(50)),
-  (s) => onRows(s.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
+
+export const watchContactRequests = (field, uid, onRows, onError) =>
+  onSnapshot(
+    query(
+      collection(db, "contactRequests"),
+      where(field, "==", uid),
+      limit(50)
+    ),
+    (s) => {
+      const rows = s.docs.map((d) => ({
+        id: d.id,
+        ...d.data()
+      }));
+
+      rows.sort((a, b) => {
+        const timeA = a.createdAt?.toMillis?.() || 0;
+        const timeB = b.createdAt?.toMillis?.() || 0;
+        return timeB - timeA;
+      });
+
+      onRows(rows);
+    },
+    onError
+  );
+
 
 export async function respondContactRequest(request, accept) {
   const batch = writeBatch(db);
