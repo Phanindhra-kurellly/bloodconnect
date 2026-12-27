@@ -58,18 +58,30 @@ function paint() {
   }
 }
 
+
 paint();
-for (const [key, field] of [["incoming", "donorId"], ["outgoing", "requesterId"]]) {
-  watchContactRequests(field, user.uid,
-    (rows) => { data[key] = rows; paint(); },
+
+for (const [key, field] of [
+  ["incoming", "donorId"],
+  ["outgoing", "requesterId"]
+]) {
+  watchContactRequests(
+    field,
+    user.uid,
+    (rows) => {
+      data[key] = rows;
+      paint();
+    },
     (err) => {
-  console.error("Contact requests error:", err);
+      console.error("Contact requests error:", err);
 
-  showAlert(
-    error,
-    `Could not load requests: ${err.code || err.message}`
+      showAlert(
+        error,
+        `Could not load requests: ${err.code || err.message}`
+      );
+
+      data[key] = [];
+      paint();
+    }
   );
-
-  data[key] = [];
-  paint();
 }
