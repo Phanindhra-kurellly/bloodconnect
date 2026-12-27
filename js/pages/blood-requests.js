@@ -54,4 +54,13 @@ mount(list, loader());
 watchMyRequests(user.uid, (rows) => {
   rows.filter(isPastDue).forEach((r) => { if (!expiring.has(r.id)) { expiring.add(r.id); markExpired(r.id); } });
   mount(list, rows.length ? rows.map(card) : emptyState("No requests yet", "Post a request so matching donors nearby are alerted."));
-}, () => { showAlert(error, "Could not load your requests."); mount(list); });
+}, (err) => {
+  console.error("Blood requests loading error:", err);
+
+  showAlert(
+    error,
+    `Could not load your requests: ${err.code || err.message}`
+  );
+
+  mount(list);
+});
