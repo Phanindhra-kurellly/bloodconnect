@@ -27,7 +27,6 @@ function renderHeader(user) {
         ["find-donors.html", "Find blood"],
         ["map.html", "Map"],
         ["request-blood.html", "Request blood"],
-        ["blood-requests.html", "My requests"],
         ["contact-requests.html", "Contact requests"],
         ["donor-registration.html", "Donate"],
         ["notifications.html", unread ? `Alerts (${unread})` : "Alerts"],
@@ -60,6 +59,43 @@ function renderFooter() {
     h("p", {}, "BloodConnect is free and is not a blood bank."));
 }
 
+const BOTTOM_NAV_PAGES = new Set([
+  "index.html","find-donors.html","map.html","request-blood.html","blood-requests.html",
+  "contact-requests.html","donor-registration.html","profile.html","notifications.html",
+]);
+
+function renderBottomNav(user) {
+  if (!user) return;
+  if (!BOTTOM_NAV_PAGES.has(page)) return;
+  document.querySelectorAll("nav.mobile-tabs").forEach((n) => n.remove());
+  const items = [
+    ["index.html","⌂","Home"],
+    ["find-donors.html","⌕","Find"],
+    ["blood-requests.html","＋","Requests"],
+    ["notifications.html","♧","Alerts" + (unread ? ` (${unread})` : "")],
+    ["profile.html","◎","Profile"],
+  ];
+  const pageToNavItem = new Map([
+    ["index.html", "index.html"],
+    ["find-donors.html", "find-donors.html"],
+    ["map.html", "find-donors.html"],
+    ["request-blood.html", "blood-requests.html"],
+    ["blood-requests.html", "blood-requests.html"],
+    ["contact-requests.html", "blood-requests.html"],
+    ["donor-registration.html", "find-donors.html"],
+    ["profile.html", "profile.html"],
+    ["notifications.html", "notifications.html"],
+  ]);
+  const activeHref = pageToNavItem.get(page) || page;
+  const isActive = (href) => href === activeHref;
+  const nav = h("nav", { class: "mobile-tabs", "aria-label": "Main navigation" },
+    ...items.map(([href, icon, label]) =>
+      h("a", { href, class: isActive(href) ? "active" : null, "aria-current": isActive(href) ? "page" : null },
+        h("span", { "aria-hidden": "true" }, icon),
+        h("small", {}, label))));
+  document.body.append(nav);
+}
+
 function banner(text, id) {
   if (document.getElementById(id)) return;
   document.body.prepend(h("div", { id, class: "banner", role: "status" }, text));
@@ -77,6 +113,7 @@ function watchSession(user) {
     (snap) => {
       unread = snap.size;
       renderHeader(user);
+      renderBottomNav(user);
       if (!first) snap.docChanges().filter((c) => c.type === "added").forEach((c) => showDeviceAlert(c.doc.data()));
       first = false;
     },
@@ -107,6 +144,7 @@ export async function initPage({ access = "public" } = {}) {
   }
   isAdminCache = user ? await checkAdmin(user) : false;
   renderHeader(user);
+  renderBottomNav(user);
   watchSession(user);
 
   if (access !== "public") {

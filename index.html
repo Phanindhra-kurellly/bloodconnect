@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/responsive.css">
 </head>
@@ -46,12 +47,6 @@
 
       <div class="section-heading"><h2>Your activity</h2></div>
       <div class="activity-grid">
-<a class="activity-card" href="blood-requests.html">
-    <span class="activity-icon">☷</span>
-    <strong>My requests</strong>
-    <small>Track your blood requests</small>
-</a>
-        
         <a class="activity-card" href="contact-requests.html"><span class="activity-icon">♡</span><strong>Contact requests</strong><small>Manage donor connections</small></a>
         <a class="activity-card" href="notifications.html"><span class="activity-icon">♧</span><strong>Alerts</strong><small>View recent updates</small></a>
         <a class="activity-card" href="profile.html"><span class="activity-icon">◎</span><strong>My profile</strong><small>Update your details</small></a>
@@ -61,13 +56,7 @@
     </section>
   </main>
   <footer id="site-footer" class="site-footer"></footer>
-  <nav class="mobile-tabs" aria-label="Main navigation">
-    <a class="active" href="index.html"><span>⌂</span><small>Home</small></a>
-    <a href="find-donors.html"><span>⌕</span><small>Find</small></a>
-    <a href="request-blood.html"><span>＋</span><small>Requests</small></a>
-    <a href="notifications.html"><span>♧</span><small>Alerts</small></a>
-    <a href="profile.html"><span>◎</span><small>Profile</small></a>
-  </nav>
+  <!-- bottom nav rendered by js/main.js -->
   <script src="js/boot-check.js"></script>
   <script type="module" src="js/pages/home.js"></script>
 </body>

@@ -64,3 +64,15 @@ $("#delete-btn").addEventListener("click", () => openModal("Confirm deletion", (
     });
   } }, h("p", { class: "small" }, "Enter your password to permanently delete your account."), password, err, submit);
 }));
+
+// Notification status (informational only)
+// Background push notifications are not yet available on this site.
+// Users can still view their notification history on the Alerts page.
+const notifStatus = $("#notif-status");
+const notifError = $("#notif-error");
+
+if (notifStatus) {
+  notifStatus.textContent = "Background push notifications are not yet available.";
+  notifStatus.style.color = "var(--stone-600)";
+}
+if (notifError) notifError.hidden = true;
